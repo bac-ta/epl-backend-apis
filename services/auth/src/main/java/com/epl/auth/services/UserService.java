@@ -22,6 +22,7 @@ import com.epl.messaging.Outbox;
 import com.epl.service.core.Errors;
 import com.epl.service.core.Pages;
 import com.epl.service.core.RequestContext;
+import com.epl.service.core.security.Principal;
 import io.grpc.Status;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -81,8 +82,10 @@ public class UserService {
         return UserMappers.user(entity);
     }
 
+    /** A user may read itself; other users only a platform administrator. */
     @Transactional(readOnly = true)
     public User get(String id) {
+        requireSelfOrPlatformAdmin(id);
         return UserMappers.user(find(id));
     }
 
@@ -119,9 +122,13 @@ public class UserService {
         userRepository.flush();
     }
 
-    /** Ends every session of the user: the caller signs in again with the new password. */
+    /**
+     * Ends every session of the user: the caller signs in again with the new password.
+     * A user changes its own password; a platform administrator may change another's (it still needs the current one).
+     */
     @Transactional
     public void changePassword(ChangePasswordRequest request) {
+        requireSelfOrPlatformAdmin(request.getUserId());
         var user = find(request.getUserId());
         var credential = credentialRepository.findById(user.getId())
                 .orElseThrow(() -> Errors.failedPrecondition("User " + user.getUsername() + " has no password"));
@@ -184,6 +191,13 @@ public class UserService {
     }
 
     // -------------------------------------------------------------------------
+
+    private static void requireSelfOrPlatformAdmin(String userId) {
+        if (!Principal.isSelfOrPlatformAdmin(userId)) {
+            throw Status.PERMISSION_DENIED.withDescription("Only the user itself or a platform administrator may do this")
+                    .asRuntimeException();
+        }
+    }
 
     private AppUserEntity find(String id) {
         return userRepository.findById(uuid(id, "id")).orElseThrow(() -> Errors.notFound("User", id));

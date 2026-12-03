@@ -49,6 +49,9 @@ app:
 epl:
   tenancy:
     auth-target: ${GRPC_AUTH_TARGET:dns:///localhost:9101}
+  # read by libs/service-core: access token of every call, verified with the auth service's keys
+  security:
+    issuer: ${JWT_ISSUER:epl-auth}
   # read by libs/messaging: outbox relay (EPL_OUTBOX_RELAY_ENABLED=false stops publishing)
   messaging:
     relay:

@@ -1,5 +1,5 @@
 // Building blocks of every EPL gRPC service: the default server interceptors (call log with request id,
-// request (tenant) context from gRPC metadata), RLS session settings, auditing user, unary call helper
+// access token and tenant grant checks, request (tenant) context from gRPC metadata), RLS session settings, auditing user, unary call helper
 // with error -> gRPC status mapping, paging and proto <-> Java conversions.
 plugins {
     id 'epl.java-library'
@@ -16,6 +16,7 @@ dependencies {
     implementation libs.spring.boot.autoconfigure
     implementation libs.grpc.netty
     implementation libs.caffeine
+    implementation libs.nimbus.jose.jwt
     annotationProcessor libs.spring.boot.configuration.processor
 
     // shared by the services' tests: PostgreSQL 16 with bootstrap + iam, in-process gRPC server
@@ -26,4 +27,5 @@ dependencies {
     testFixturesImplementation libs.flyway.core
     testFixturesRuntimeOnly libs.flyway.database.postgresql
     testFixturesImplementation libs.postgresql
+    testFixturesImplementation libs.nimbus.jose.jwt
 }

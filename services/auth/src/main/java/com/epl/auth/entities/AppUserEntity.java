@@ -69,6 +69,10 @@ public class AppUserEntity extends AuditedEntity {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion;
 
+    /** Manages the tenant registry, users and roles ("adm" claim); set by AdminBootstrap or SQL, never by the API. */
+    @Column(name = "platform_admin", nullable = false)
+    private boolean platformAdmin;
+
     @Column(name = "failed_login_count", nullable = false)
     private int failedLoginCount;
 

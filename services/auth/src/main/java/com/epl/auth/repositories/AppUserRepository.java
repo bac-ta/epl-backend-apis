@@ -25,6 +25,12 @@ public interface AppUserRepository extends JpaRepository<AppUserEntity, UUID> {
 
     Optional<AppUserEntity> findByUsernameIgnoreCase(String username);
 
+    boolean existsByPlatformAdminTrue();
+
+    /** token_version of an ACTIVE user; empty when the user is gone or not active (its tokens are no longer valid). */
+    @Query("select u.tokenVersion from AppUserEntity u where u.id = :id and u.status = 'ACTIVE'")
+    Optional<Integer> findActiveTokenVersion(UUID id);
+
     // Login bookkeeping: bulk updates, so neither version nor updated_at / updated_by change
     // (an admin editing the user meanwhile does not get a conflict).
 

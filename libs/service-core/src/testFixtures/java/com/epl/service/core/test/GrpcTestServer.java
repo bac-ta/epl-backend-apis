@@ -31,15 +31,22 @@ public class GrpcTestServer {
         this.channel = InProcessChannelBuilder.forName(name).directExecutor().build();
     }
 
-    /** Channel for the default tenant C001 / WH01 / CUST01 as user "tester". */
+    /** Channel for the default tenant C001 / WH01 / CUST01 as {@link TestTokens#tester()}. */
     public Channel tenantChannel() {
         return channel(EplTestDatabase.COMPANY, EplTestDatabase.WAREHOUSE, EplTestDatabase.CUSTOMER);
     }
 
-    /** Channel sending x-company / x-warehouse / x-customer (null = not sent) and x-user. */
+    /** Channel as {@link TestTokens#tester()} sending x-company / x-warehouse / x-customer (null = not sent). */
     public Channel channel(String company, String warehouse, String customer) {
+        return channel(TestTokens.tester(), company, warehouse, customer);
+    }
+
+    /** Channel sending {@code authorization: Bearer <accessToken>} (null = no token) and the tenant metadata. */
+    public Channel channel(String accessToken, String company, String warehouse, String customer) {
         var headers = new Metadata();
-        headers.put(key("x-user"), "tester");
+        if (accessToken != null) {
+            headers.put(key("authorization"), "Bearer " + accessToken);
+        }
         if (company != null) {
             headers.put(key("x-company"), company);
         }

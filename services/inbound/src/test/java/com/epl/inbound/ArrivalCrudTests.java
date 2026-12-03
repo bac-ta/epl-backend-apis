@@ -16,6 +16,7 @@ import com.epl.inbound.v1.UpdateArrivalRequest;
 import com.epl.service.core.test.EplServiceTestConfiguration;
 import com.epl.service.core.test.EplTestDatabase;
 import com.epl.service.core.test.GrpcTestServer;
+import com.epl.service.core.test.TestTokens;
 import com.epl.service.core.ResponseMaskServerInterceptor;
 import io.grpc.Metadata;
 import io.grpc.Status;
@@ -44,6 +45,27 @@ class ArrivalCrudTests {
 
     @Autowired
     private GrpcTestServer grpc;
+
+    /** Tenant headers are checked against the token's grants: RLS alone trusted them (docs/logic-tong-quan.md 8.1). */
+    @Test
+    void anotherCustomersArrivalsAreOutOfReach() {
+        var clerk = TestTokens.user("cust01.clerk")
+                .grant(EplTestDatabase.COMPANY, EplTestDatabase.WAREHOUSE, EplTestDatabase.CUSTOMER, "WMS_OPERATOR").build();
+        var own = ArrivalServiceGrpc.newBlockingStub(
+                grpc.channel(clerk, EplTestDatabase.COMPANY, EplTestDatabase.WAREHOUSE, EplTestDatabase.CUSTOMER));
+        var spoofed = ArrivalServiceGrpc.newBlockingStub(
+                grpc.channel(clerk, EplTestDatabase.COMPANY, EplTestDatabase.WAREHOUSE, EplTestDatabase.OTHER_CUSTOMER));
+
+        own.searchArrivals(SearchArrivalsRequest.getDefaultInstance());
+        assertThatThrownBy(() -> spoofed.searchArrivals(SearchArrivalsRequest.getDefaultInstance()))
+                .isInstanceOfSatisfying(StatusRuntimeException.class,
+                        e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.PERMISSION_DENIED));
+        assertThatThrownBy(() -> spoofed.createArrival(CreateArrivalRequest.newBuilder().setArrival(Arrival.newBuilder()
+                .setScheduledDate(Date.newBuilder().setYear(2026).setMonth(11).setDay(2))
+                .setTransactionKind("010").addLines(line(0, "P001", "1"))).build()))
+                .isInstanceOfSatisfying(StatusRuntimeException.class,
+                        e -> assertThat(e.getStatus().getCode()).isEqualTo(Status.Code.PERMISSION_DENIED));
+    }
 
     @Test
     void arrivalLifecycle() {

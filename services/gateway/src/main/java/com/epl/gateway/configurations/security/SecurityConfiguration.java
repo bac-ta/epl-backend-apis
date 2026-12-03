@@ -34,7 +34,8 @@ import java.util.stream.Collectors;
 
 /**
  * Every request needs a JWT issued by the auth service, except {@code epl.gateway.security.public-paths}.
- * The gateway rejects bad tokens early; backends verify the token again and enforce tenant grants / ABAC.
+ * The gateway rejects bad tokens early; backends verify the token again, check it was not revoked and enforce
+ * tenant grants and roles (libs/service-core AuthenticationServerInterceptor).
  */
 @Configuration
 public class SecurityConfiguration {

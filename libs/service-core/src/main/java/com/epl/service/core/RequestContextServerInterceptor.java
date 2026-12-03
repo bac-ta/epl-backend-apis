@@ -1,5 +1,6 @@
 package com.epl.service.core;
 
+import com.epl.service.core.security.Principal;
 import io.grpc.Context;
 import io.grpc.Contexts;
 import io.grpc.Metadata;
@@ -14,12 +15,12 @@ import java.util.UUID;
  * Builds the {@link RequestContext} of each call from its metadata and attaches it to the gRPC context.
  * Registered by {@link ServiceCoreAutoConfiguration#eplServerInterceptors}.
  * <p>
- * Trust: x-user and the tenant codes are set by the gateway after it verified the JWT; the
- * backends do not verify the JWT or the tenant grants yet, so only the gateway may reach them.
+ * Trust: runs after {@link com.epl.service.core.security.AuthenticationServerInterceptor}, which verified the
+ * token and that a grant covers the requested tenant. The user is the token's {@code usr}; an x-user header
+ * is ignored.
  */
 public class RequestContextServerInterceptor implements ServerInterceptor {
 
-    public static final Metadata.Key<String> USER = Metadata.Key.of("x-user", Metadata.ASCII_STRING_MARSHALLER);
     public static final Metadata.Key<String> COMPANY = Metadata.Key.of("x-company", Metadata.ASCII_STRING_MARSHALLER);
     public static final Metadata.Key<String> WAREHOUSE = Metadata.Key.of("x-warehouse", Metadata.ASCII_STRING_MARSHALLER);
     public static final Metadata.Key<String> CUSTOMER = Metadata.Key.of("x-customer", Metadata.ASCII_STRING_MARSHALLER);
@@ -45,7 +46,8 @@ public class RequestContextServerInterceptor implements ServerInterceptor {
     }
 
     private RequestContext build(Metadata headers) {
-        var user = headers.get(USER);
+        var principal = Principal.current();
+        var user = principal == null ? null : principal.username();
         var company = blankToNull(headers.get(COMPANY));
         var warehouse = company == null ? null : blankToNull(headers.get(WAREHOUSE));
         var customer = warehouse == null ? null : blankToNull(headers.get(CUSTOMER));

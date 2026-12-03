@@ -21,6 +21,9 @@ service AuthService {
   rpc Logout(LogoutRequest) returns (google.protobuf.Empty);
   // Public keys for local JWT verification by every service.
   rpc GetJwks(google.protobuf.Empty) returns (JwksResponse);
+  // The caller's session, from its access token. Answers UNAUTHENTICATED once the token was revoked
+  // (password, status or grant change, "log out everywhere"): services call it to check a token they verified.
+  rpc GetSession(google.protobuf.Empty) returns (Session);
 }
 
 message LoginRequest {
@@ -49,6 +52,14 @@ message TokenResponse {
 
 message JwksResponse {
   string jwksJson = 1;  // RFC 7517 JSON Web Key Set
+}
+
+message Session {
+  string userId = 1;
+  string username = 2;
+  int32 tokenVersion = 3;
+  bool platformAdmin = 4;       // may manage the tenant registry, users, roles and policies
+  bool mustChangePassword = 5;  // only ChangePassword is allowed until the user signs in again
 }
 
 // ---------------------------------------------------------------------------

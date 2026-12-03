@@ -226,6 +226,8 @@ Access token claims:
   "usr": "jdoe",
   "typ": "INTERNAL",
   "tv": 3,
+  "adm": false,
+  "pwc": false,
   "attrs": { "auth_level": 3, "dept": "OPS", "max_adjust_qty": 500 },
   "grants": [
     { "c": "C001", "w": "WH01", "u": "*",      "r": ["WMS_OPERATOR"] },
@@ -234,11 +236,23 @@ Access token claims:
 }
 ```
 
+* `adm` = `app_user.platform_admin`: may manage the tenant registry, users, roles and policies. It is set by
+  `AdminBootstrap` or SQL only, never through the API, and gives no access to tenant data without a grant.
+* `pwc` = the password must be changed (`user_credential.must_change` or expired): the token reaches only
+  `UserService/ChangePassword`, `GetUser`, `AuthService/GetSession` and `Logout`.
 * `grants` comes from `user_tenant_grant`; `"*"` = NULL scope column.
 * `attrs` = `user_attribute` rows with `in_token = true`.
 * The client picks the **active tenant** per call with gRPC metadata
   `x-company`, `x-warehouse`, `x-customer`. The interceptor rejects the call unless one grant
   covers it, then computes the effective roles = union of `r` over the matching grants.
+* A grant covers the requested scope when the company matches and each of warehouse / customer is `"*"` or
+  equal; a level that is not requested is covered by `"*"` only (a customer grant does not reach
+  warehouse-wide data).
+* Every service checks `tv` against `app_user.token_version` through `AuthService/GetSession` (called with
+  the caller's token), caching a valid answer for `epl.security.session-cache-ttl` (10 s): a revoked token
+  stops working in the auth service at once and elsewhere within that time.
+* Implemented by `libs/service-core` `AuthenticationServerInterceptor`; who may call each method is in
+  `AccessRules` (roles for now: the ABAC engine below is not implemented yet).
 * Users with hundreds of grants: put `"grants_ref": true` in the token and let the interceptor
   fetch and cache the grants from IAM over gRPC.
 

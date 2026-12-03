@@ -110,8 +110,7 @@ public class AuthenticationService {
 
         userRepository.recordLogin(user.getId(), now);
         audit(user.getUsername(), user, client.id(), "LOGIN_OK");
-        var mustChange = credential.isMustChange() || (credential.getExpiresAt() != null && credential.getExpiresAt().isBefore(now));
-        return tokens(user, client, UUID.randomUUID(), now, null, mustChange);
+        return tokens(user, client, UUID.randomUUID(), now, null, mustChangePassword(credential, now));
     }
 
     @Transactional(noRollbackFor = StatusRuntimeException.class)
@@ -136,7 +135,7 @@ public class AuthenticationService {
         }
         checkActive(user, client.id());
 
-        var mustChange = credentialRepository.findById(user.getId()).map(UserCredentialEntity::isMustChange).orElse(false);
+        var mustChange = credentialRepository.findById(user.getId()).map(credential -> mustChangePassword(credential, now)).orElse(false);
         token.setRevokedAt(now);
         audit(user.getUsername(), user, client.id(), "REFRESH");
         return tokens(user, client, token.getFamilyId(), now, token, mustChange);
@@ -179,7 +178,7 @@ public class AuthenticationService {
         }
 
         return TokenResponse.newBuilder()
-                .setAccessToken(signingKeyService.sign(claims(user, now, client.accessTokenTtl())))
+                .setAccessToken(signingKeyService.sign(claims(user, now, client.accessTokenTtl(), mustChangePassword)))
                 .setRefreshToken(refreshToken)
                 .setExpiresInSeconds((int) client.accessTokenTtl().toSeconds())
                 .setTokenType("Bearer")
@@ -187,8 +186,12 @@ public class AuthenticationService {
                 .build();
     }
 
-    /** Access token claims as documented in database/README.md. */
-    private JWTClaimsSet claims(AppUserEntity user, Instant now, Duration ttl) {
+    /**
+     * Access token claims as documented in database/README.md. {@code adm} and {@code pwc} are enforced by every
+     * service (libs/service-core AuthenticationServerInterceptor): a token that must change its password reaches
+     * only the password change.
+     */
+    private JWTClaimsSet claims(AppUserEntity user, Instant now, Duration ttl, boolean mustChangePassword) {
         var attrs = new LinkedHashMap<String, Object>();
         user.getAttributes().forEach((key, attribute) -> {
             if (attribute.isInToken()) {
@@ -206,6 +209,8 @@ public class AuthenticationService {
                 .claim("name", user.getDisplayName())
                 .claim("typ", user.getUserType())
                 .claim("tv", user.getTokenVersion())
+                .claim("adm", user.isPlatformAdmin())
+                .claim("pwc", mustChangePassword)
                 .claim("attrs", attrs)
                 .claim("grants", grants(user.getId()))
                 .build();
@@ -228,6 +233,10 @@ public class AuthenticationService {
         byScope.forEach((scope, roles) -> grants.add(Map.of(
                 "c", scope.get(0), "w", scope.get(1), "u", scope.get(2), "r", List.copyOf(roles))));
         return grants;
+    }
+
+    private static boolean mustChangePassword(UserCredentialEntity credential, Instant now) {
+        return credential.isMustChange() || (credential.getExpiresAt() != null && credential.getExpiresAt().isBefore(now));
     }
 
     private void checkActive(AppUserEntity user, String clientId) {

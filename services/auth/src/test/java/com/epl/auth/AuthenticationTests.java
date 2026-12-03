@@ -3,12 +3,15 @@ package com.epl.auth;
 import com.epl.auth.v1.AuthServiceGrpc;
 import com.epl.auth.v1.ChangePasswordRequest;
 import com.epl.auth.v1.CreateUserRequest;
+import com.epl.auth.v1.GetUserRequest;
+import com.epl.auth.v1.ListUsersRequest;
 import com.epl.auth.v1.LoginRequest;
 import com.epl.auth.v1.LogoutRequest;
 import com.epl.auth.v1.RefreshRequest;
 import com.epl.auth.v1.TokenResponse;
 import com.epl.auth.v1.User;
 import com.epl.auth.v1.UserServiceGrpc;
+import com.epl.auth.v1.UserStatus;
 import com.epl.auth.v1.UserType;
 import com.epl.service.core.test.EplTestDatabase;
 import com.epl.service.core.test.GrpcTestServer;
@@ -115,6 +118,57 @@ class AuthenticationTests {
         assertThatThrownBy(() -> refresh(other.getRefreshToken()))
                 .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.UNAUTHENTICATED));
         assertThat(login("logout.user", "another long password").getMustChangePassword()).isFalse();
+    }
+
+    /** Tokens the service issued are checked on every call against iam.app_user (8.2, 8.3, 8.4 of docs/logic-tong-quan.md). */
+    @Test
+    void issuedTokensAreRevokedAndLimited() throws Exception {
+        var user = createUser("session.user");
+        var other = createUser("session.other");
+        var first = login("session.user", PASSWORD);
+        assertThat(SignedJWT.parse(first.getAccessToken()).getJWTClaimsSet().getBooleanClaim("pwc")).isTrue();
+        assertThat(SignedJWT.parse(first.getAccessToken()).getJWTClaimsSet().getBooleanClaim("adm")).isFalse();
+
+        // must change the password: only the password change and its own session
+        var firstAuth = AuthServiceGrpc.newBlockingStub(grpc.channel(first.getAccessToken(), null, null, null));
+        var firstUsers = UserServiceGrpc.newBlockingStub(grpc.channel(first.getAccessToken(), null, null, null));
+        assertThat(firstAuth.getSession(Empty.getDefaultInstance()).getMustChangePassword()).isTrue();
+        assertThatThrownBy(() -> firstUsers.listUsers(ListUsersRequest.getDefaultInstance()))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.PERMISSION_DENIED));
+        firstUsers.changePassword(ChangePasswordRequest.newBuilder().setUserId(user.getId())
+                .setCurrentPassword(PASSWORD).setNewPassword("another long password").build());
+
+        // the password change revoked the token at once
+        assertThatThrownBy(() -> firstAuth.getSession(Empty.getDefaultInstance()))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.UNAUTHENTICATED));
+
+        var second = login("session.user", "another long password");
+        var secondUsers = UserServiceGrpc.newBlockingStub(grpc.channel(second.getAccessToken(), null, null, null));
+        assertThat(secondUsers.getUser(GetUserRequest.newBuilder().setId(user.getId()).build()).getUsername())
+                .isEqualTo("session.user");
+        // not a platform administrator: no other user, no user management
+        assertThatThrownBy(() -> secondUsers.getUser(GetUserRequest.newBuilder().setId(other.getId()).build()))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.PERMISSION_DENIED));
+        assertThatThrownBy(() -> secondUsers.createUser(CreateUserRequest.newBuilder()
+                .setUser(User.newBuilder().setUsername("sneaky").setDisplayName("x").setType(UserType.USER_TYPE_INTERNAL))
+                .setInitialPassword(PASSWORD).build()))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.PERMISSION_DENIED));
+        assertThatThrownBy(() -> secondUsers.changePassword(ChangePasswordRequest.newBuilder().setUserId(other.getId())
+                .setCurrentPassword(PASSWORD).setNewPassword("taken over password").build()))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.PERMISSION_DENIED));
+
+        // disabled by an administrator: the token stops working
+        var current = users.getUser(GetUserRequest.newBuilder().setId(user.getId()).build());
+        users.updateUser(current.toBuilder().setStatus(UserStatus.USER_STATUS_DISABLED).build());
+        assertThatThrownBy(() -> secondUsers.getUser(GetUserRequest.newBuilder().setId(user.getId()).build()))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.UNAUTHENTICATED));
+    }
+
+    @Test
+    void callsWithoutATokenAreRejected() {
+        var anonymous = UserServiceGrpc.newBlockingStub(grpc.channel(null, null, null, null));
+        assertThatThrownBy(() -> anonymous.listUsers(ListUsersRequest.getDefaultInstance()))
+                .satisfies(e -> assertThat(code(e)).isEqualTo(Status.Code.UNAUTHENTICATED));
     }
 
     @Test

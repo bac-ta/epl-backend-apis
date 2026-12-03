@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Creates the first user ({@code epl.auth.bootstrap-admin}) while iam.app_user is empty, so someone can sign in
- * and create the others. The password must be changed at first login.
+ * and create the others; it is a platform administrator. The password must be changed at first login.
+ * When users exist but none is a platform administrator, the bootstrap user (if it exists) becomes one.
  */
 @RequiredArgsConstructor
 @Component
@@ -31,16 +32,35 @@ public class AdminBootstrap implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         var properties = authProperties.bootstrapAdmin();
-        if (properties.password() == null || properties.password().isBlank() || userRepository.count() > 0) {
-            return;
+        if (userRepository.count() == 0) {
+            if (properties.password() == null || properties.password().isBlank()) {
+                return;
+            }
+            userService.create(CreateUserRequest.newBuilder()
+                    .setUser(User.newBuilder()
+                            .setUsername(properties.username())
+                            .setDisplayName("Administrator")
+                            .setType(UserType.USER_TYPE_INTERNAL))
+                    .setInitialPassword(properties.password())
+                    .build());
+            promote(properties.username());
+            logger.warn("Created the bootstrap user '{}'; change its password at first login", properties.username());
+        } else if (!userRepository.existsByPlatformAdminTrue()) {
+            // databases created before iam/V8: nobody could manage users any more
+            if (promote(properties.username())) {
+                logger.warn("No platform administrator: made the bootstrap user '{}' one", properties.username());
+            } else {
+                logger.error("No platform administrator and no user '{}': set iam.app_user.platform_admin with SQL",
+                        properties.username());
+            }
         }
-        userService.create(CreateUserRequest.newBuilder()
-                .setUser(User.newBuilder()
-                        .setUsername(properties.username())
-                        .setDisplayName("Administrator")
-                        .setType(UserType.USER_TYPE_INTERNAL))
-                .setInitialPassword(properties.password())
-                .build());
-        logger.warn("Created the bootstrap user '{}'; change its password at first login", properties.username());
+    }
+
+    private boolean promote(String username) {
+        return userRepository.findByUsernameIgnoreCase(username).map(user -> {
+            user.setPlatformAdmin(true);
+            userRepository.save(user);
+            return true;
+        }).orElse(false);
     }
 }

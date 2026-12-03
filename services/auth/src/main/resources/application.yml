@@ -46,6 +46,9 @@ app:
       port: ${GRPC_SERVER_PORT:9101}
 
 epl:
+  # read by libs/service-core: access token of every call (verified with this service's own keys)
+  security:
+    issuer: ${JWT_ISSUER:epl-auth}
   # read by libs/messaging: iam.outbox_event has no tenant_id
   messaging:
     outbox:
