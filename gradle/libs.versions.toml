@@ -11,7 +11,12 @@ protobuf-plugin = "0.9.6"
 javax-annotation = "1.3.2"
 nimbus-jose-jwt = "9.37.3"     # same as spring-security-oauth2-jose of the Boot 3.3 BOM (gateway)
 springdoc = "2.8.17"          # springdoc 2.8 = Spring Boot 3.5
-testcontainers = "1.21.4"       # newer than the Boot 3.3 BOM (1.19.8): Docker Engine 29 needs Docker API >= 1.40
+testcontainers = "1.21.4"
+langgraph4j = "1.9.11"          # document intake pipeline graph (services/integration)
+anthropic-java = "3.16.0"       # Claude API client (services/integration document extraction)
+apache-poi = "5.5.1"            # .xlsx documents
+pdfbox = "3.0.8"                # PDF documents (text layer)
+commons-csv = "1.14.1"          # .csv documents       # newer than the Boot 3.3 BOM (1.19.8): Docker Engine 29 needs Docker API >= 1.40
 
 [libraries]
 # gRPC / protobuf
@@ -54,6 +59,13 @@ springdoc-openapi-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starte
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind" }
+
+# Document intake (services/integration)
+langgraph4j-core = { module = "org.bsc.langgraph4j:langgraph4j-core", version.ref = "langgraph4j" }
+anthropic-java = { module = "com.anthropic:anthropic-java", version.ref = "anthropic-java" }
+apache-poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "apache-poi" }
+pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
+commons-csv = { module = "org.apache.commons:commons-csv", version.ref = "commons-csv" }
 
 # Gradle plugins, used by build-logic
 gradle-plugin-spring-boot = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "spring-boot" }

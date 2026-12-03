@@ -1,4 +1,4 @@
-// Integration: file uploads, EDI, batch jobs, data purge.
+// Integration: file uploads, EDI, batch jobs, data purge, document intake (LLM extraction into draft arrivals).
 plugins {
     id 'epl.database-service'
 }
@@ -7,4 +7,13 @@ dependencies {
     implementation project(':proto')
     implementation project(':libs:grpc-server')
     implementation project(':libs:messaging')
+    implementation libs.grpc.netty
+    implementation libs.caffeine
+
+    // document intake: pipeline graph, Claude API, readers of .csv / .xlsx / .pdf
+    implementation libs.langgraph4j.core
+    implementation libs.anthropic.java
+    implementation libs.apache.poi.ooxml
+    implementation libs.pdfbox
+    implementation libs.commons.csv
 }

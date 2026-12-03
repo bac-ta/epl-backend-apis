@@ -56,6 +56,30 @@ epl:
   messaging:
     relay:
       enabled: ${EPL_OUTBOX_RELAY_ENABLED:true}
+  # Document intake (DocumentService): documents read by an LLM into draft arrivals, approved by a person
+  integration:
+    documents:
+      max-file-size: ${DOCUMENT_MAX_FILE_SIZE:10MB}
+      # times the LLM may read a document again to fix what the checks found
+      max-corrections: ${DOCUMENT_MAX_CORRECTIONS:2}
+      # documents read at the same time / waiting
+      concurrency: ${DOCUMENT_CONCURRENCY:2}
+      queue-capacity: ${DOCUMENT_QUEUE_CAPACITY:50}
+      # transaction kind of new drafts; empty = the reviewer chooses it
+      default-transaction-kind: ${DOCUMENT_TRANSACTION_KIND:}
+      # products and duplicates are checked, and arrivals created, as the user, on these services
+      masterdata-target: ${GRPC_MASTERDATA_TARGET:dns:///localhost:9102}
+      inbound-target: ${GRPC_INBOUND_TARGET:dns:///localhost:9103}
+      llm:
+        # claude (Claude API), ollama (local model: documents do not leave the infrastructure) or none
+        provider: ${DOCUMENT_LLM_PROVIDER:claude}
+        claude:
+          api-key: ${ANTHROPIC_API_KEY:}
+          model: ${DOCUMENT_LLM_MODEL:claude-opus-5-5}
+          effort: ${DOCUMENT_LLM_EFFORT:medium}
+        ollama:
+          base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+          model: ${OLLAMA_MODEL:qwen2.5:14b}
 
 # request id of the call (x-request-id, set by the gateway) on every log line
 logging:

@@ -58,8 +58,10 @@ public class AuthenticationServerInterceptor implements ServerInterceptor {
             return next.startCall(call, headers);
         }
         Principal principal;
+        String token;
         try {
-            principal = authorize(method, rule, headers);
+            token = bearerToken(headers);
+            principal = authorize(method, rule, headers, token);
         } catch (StatusRuntimeException e) {
             if (e.getStatus().getCode() == Status.Code.PERMISSION_DENIED) {
                 logger.info("Denied {}: {}", method, e.getStatus().getDescription());
@@ -68,12 +70,11 @@ public class AuthenticationServerInterceptor implements ServerInterceptor {
             return new ServerCall.Listener<>() {
             };
         }
-        var context = io.grpc.Context.current().withValue(Principal.KEY, principal);
+        var context = io.grpc.Context.current().withValues(Principal.KEY, principal, CallerToken.KEY, token);
         return Contexts.interceptCall(context, call, headers, next);
     }
 
-    private Principal authorize(String method, AccessRule rule, Metadata headers) {
-        var token = bearerToken(headers);
+    private Principal authorize(String method, AccessRule rule, Metadata headers, String token) {
         var principal = verifier.verify(token);
         sessions.validate(principal, token);
 

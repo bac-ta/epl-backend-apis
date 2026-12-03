@@ -56,7 +56,7 @@ DB_PASSWORD=inb_app  ./gradlew :services:inbound:bootRun
 DB_PASSWORD=inv_app  ./gradlew :services:inventory:bootRun
 DB_PASSWORD=outb_app ./gradlew :services:outbound:bootRun
 DB_PASSWORD=bill_app ./gradlew :services:billing:bootRun
-DB_PASSWORD=intg_app ./gradlew :services:integration:bootRun
+DB_PASSWORD=intg_app ANTHROPIC_API_KEY=... ./gradlew :services:integration:bootRun   # key: document intake
 DB_PASSWORD=rpt_app  ./gradlew :services:report:bootRun
 ```
 
@@ -166,7 +166,8 @@ Contracts live in `proto/src/main/proto/epl/<service>/v1/`; each RPC is commente
 screens that call it. The `:proto` module generates the Java messages and stubs once
 (`com.epl.<service>.v1`); every service and the gateway use them. Screen codes (`EPL-<domain>-<nnn><channel>`) are listed in
 [`docs/screen-codes.md`](docs/screen-codes.md); naming rules for code, proto, DB and events are in
-[`docs/naming-conventions.md`](docs/naming-conventions.md). The services expose every RPC already; one that
+[`docs/naming-conventions.md`](docs/naming-conventions.md). Document intake (LLM reading of supplier documents
+into draft arrivals) is described in [`docs/document-intake.md`](docs/document-intake.md). The services expose every RPC already; one that
 is not implemented yet answers `UNIMPLEMENTED` naming its screens.
 
 ### Service layout and CRUD

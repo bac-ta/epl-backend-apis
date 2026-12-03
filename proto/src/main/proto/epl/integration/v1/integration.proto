@@ -1,9 +1,11 @@
 syntax = "proto3";
 
-// Integration: CSV / file uploads, EDI send & receive, outbound event re-send, data lifecycle jobs.
+// Integration: CSV / file uploads, EDI send & receive, outbound event re-send, data lifecycle jobs,
+// document intake (supplier / shipper documents read into draft arrivals).
 package epl.integration.v1;
 
 import "epl/common/v1/common.proto";
+import "epl/inbound/v1/inbound.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
@@ -187,4 +189,97 @@ message ListPurgeHistoryRequest {
 message ListPurgeHistoryResponse {
   repeated PurgeRecord records = 1;
   epl.common.v1.PageResponse page = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Document intake
+//
+// A document from a supplier or shipper (packing list, ASN … as .csv, .xlsx or a PDF with a text layer) is
+// read by an LLM into a draft arrival, checked against the masters, and corrected by the LLM while the
+// problems are ones it can fix (a bounded number of times). It then waits for a person: nothing is
+// registered until ApproveDocument, which creates the arrival (PLANNED) as the approving user.
+//
+//   RECEIVED -> PROCESSING -> NEEDS_REVIEW -> APPROVING -> APPROVED
+//                         \-> FAILED          \-> REJECTED
+// ---------------------------------------------------------------------------
+service DocumentService {
+  // Client streams the file: first message carries the header, the rest the bytes (10 MB at most).
+  // Processing starts at once, with the caller's access: GetDocument shows its progress.
+  rpc SubmitDocument(stream DocumentChunk) returns (Document);
+  rpc GetDocument(GetDocumentRequest) returns (Document);
+  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+  // The reviewer's corrections: the draft is replaced and checked again (NEEDS_REVIEW only).
+  rpc UpdateDocumentDraft(UpdateDocumentDraftRequest) returns (Document);
+  // Reads the document again from the start (FAILED or NEEDS_REVIEW, or stuck in RECEIVED / PROCESSING).
+  rpc RetryDocument(DocumentActionRequest) returns (Document);
+  // Checks the draft again and creates the arrival; refused while an ERROR issue remains.
+  rpc ApproveDocument(DocumentActionRequest) returns (Document);
+  rpc RejectDocument(RejectDocumentRequest) returns (Document);
+}
+
+message DocumentChunk {
+  message Header {
+    string fileName = 1;
+    string contentType = 2;  // text/csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/pdf
+    string kind = 3;         // ARRIVAL (default)
+  }
+  oneof part {
+    Header header = 1;
+    bytes data = 2;
+  }
+}
+
+message Document {
+  string id = 1;
+  string kind = 2;
+  string fileName = 3;
+  string contentType = 4;
+  int64 sizeBytes = 5;
+  string status = 6;                   // RECEIVED, PROCESSING, NEEDS_REVIEW, APPROVING, APPROVED, REJECTED, FAILED
+  epl.inbound.v1.Arrival draft = 7;    // what will be registered; lines carry supplierProductCode as read
+  repeated DocumentIssue issues = 8;   // problems of the current draft
+  int32 llmCalls = 9;                  // extraction + corrections of the last run
+  string arrivalNo = 10;               // set once APPROVED
+  string errorMessage = 11;            // why it FAILED, or why the last approval failed
+  string rejectReason = 12;
+  epl.common.v1.Audit audit = 13;
+}
+
+message DocumentIssue {
+  string severity = 1;  // ERROR: blocks approval; WARNING: to look at
+  string code = 2;      // PRODUCT_UNKNOWN, QUANTITY_INVALID, TOTAL_MISMATCH, DUPLICATE_INVOICE …
+  string field = 3;     // e.g. scheduledDate, lines.productCode
+  int32 lineNo = 4;     // 0 = header
+  string message = 5;
+}
+
+message GetDocumentRequest {
+  string id = 1;
+}
+
+message ListDocumentsRequest {
+  epl.common.v1.PageRequest page = 1;
+  repeated string statuses = 2;  // empty = all
+}
+
+message ListDocumentsResponse {
+  repeated Document documents = 1;  // without draft and issues
+  epl.common.v1.PageResponse page = 2;
+}
+
+message UpdateDocumentDraftRequest {
+  string id = 1;
+  epl.inbound.v1.Arrival draft = 2;
+  int32 version = 3;
+}
+
+message DocumentActionRequest {
+  string id = 1;
+  int32 version = 2;
+}
+
+message RejectDocumentRequest {
+  string id = 1;
+  int32 version = 2;
+  string reason = 3;
 }
